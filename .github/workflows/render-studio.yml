@@ -1,0 +1,63 @@
+name: TH10 Cloud Render (Blender + Remotion)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Render engine (blender, remotion, or both)'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - blender
+          - remotion
+      title:
+        description: 'Video title text for Remotion'
+        required: false
+        default: 'TH10 Studio'
+        type: string
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Blender
+        if: inputs.mode == 'blender' || inputs.mode == 'both'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq blender
+          blender --version
+
+      - name: Run Blender Render
+        if: inputs.mode == 'blender' || inputs.mode == 'both'
+        run: |
+          mkdir -p out
+          if [ -f blender/scene.py ]; then
+            blender --background --python blender/scene.py
+          else
+            blender --background --python-expr "import bpy; s=bpy.context.scene; s.render.engine='CYCLES'; s.cycles.device='CPU'; s.cycles.samples=16; s.render.resolution_x=1080; s.render.resolution_y=1920; s.render.filepath='out/blender_frame.png'; bpy.ops.render.render(write_still=True)"
+          fi
+
+      - name: Setup & Run Remotion
+        if: inputs.mode == 'remotion' || inputs.mode == 'both'
+        run: |
+          mkdir -p out remotion_run
+          cd remotion_run
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund remotion @remotion/cli @remotion/renderer react react-dom
+          npx remotion versions
+          echo "Remotion ready for title: ${{ inputs.title }}" > ../out/remotion_status.txt
+
+      - name: Upload Render Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: th10-render-output
+          path: out/
